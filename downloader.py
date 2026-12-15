@@ -13,11 +13,12 @@ import urllib.request
 
 CHUNK = 64 * 1024          # bytes read from the network at a time
 TIMEOUT = 30               # seconds
+USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
 
 
 def probe(url):
     """Return (file size, True if the server supports byte ranges)."""
-    req = urllib.request.Request(url, headers={"Range": "bytes=0-0"})
+    req = urllib.request.Request(url, headers={"Range": "bytes=0-0", "User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
         if r.status == 206:
             return int(r.headers["Content-Range"].split("/")[-1]), True
@@ -39,7 +40,9 @@ def split_ranges(size, n):
 def download_part(url, path, index, start, end, progress, errors, use_range):
     """Thread body: download one byte range into its own part file."""
     try:
-        headers = {"Range": f"bytes={start}-{end}"} if use_range else {}
+        headers = {"User-Agent": USER_AGENT}
+        if use_range:
+            headers["Range"] = f"bytes={start}-{end}"
         req = urllib.request.Request(url, headers=headers)
         expected = end - start + 1
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r, open(path, "wb") as f:
