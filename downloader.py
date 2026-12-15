@@ -146,8 +146,8 @@ def run_gui():
 
     root = tk.Tk()
     root.title("Multithreaded File Downloader")
-    root.geometry("760x880")
-    root.minsize(700, 820)
+    root.geometry("780x%d" % min(800, max(500, root.winfo_screenheight() - 110)))
+    root.minsize(640, 480)
     root.configure(bg=BG)
     style = ttk.Style()
     if "clam" in style.theme_names() and root.tk.call("tk", "windowingsystem") != "win32":
@@ -163,20 +163,34 @@ def run_gui():
     messages = queue.Queue()       # worker threads never touch widgets directly
     url = tk.StringVar(value="http://127.0.0.1:8000/testfile.bin")
     out = tk.StringVar(value="downloaded.bin")
-    count = tk.IntVar(value=8)
+    count = tk.IntVar(value=int(os.environ.get("DOWNLOADER_THREADS", 8)))
     phase = tk.StringVar(value="Ready")
     t_single = tk.StringVar(value="-")
     t_multi = tk.StringVar(value="-")
     t_speed = tk.StringVar(value="-")
     t_same = tk.StringVar(value="-")
 
-    tk.Label(root, text="Multithreaded File Downloader", bg=BG, fg=INK,
+    sb = ttk.Scrollbar(root, orient="vertical")
+    sb.pack(side="right", fill="y")
+    canvas = tk.Canvas(root, bg=BG, highlightthickness=0, yscrollcommand=sb.set)
+    canvas.pack(side="left", fill="both", expand=True)
+    sb.config(command=canvas.yview)
+    body = tk.Frame(canvas, bg=BG)
+    win = canvas.create_window((0, 0), window=body, anchor="nw")
+    body.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+    canvas.bind("<Configure>", lambda e: canvas.itemconfig(win, width=e.width))
+    def wheel(e):
+        canvas.yview_scroll(-1 * (e.delta // 120 if e.delta else (1 if e.num == 4 else -1)), "units")
+    for ev in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+        root.bind_all(ev, wheel)
+
+    tk.Label(body, text="Multithreaded File Downloader", bg=BG, fg=INK,
              font=("Segoe UI", 18, "bold")).pack(anchor="w", padx=20, pady=(16, 0))
-    tk.Label(root, text="Download parts of a file at the same time, merge them, and compare the time.",
+    tk.Label(body, text="Download parts of a file at the same time, merge them, and compare the time.",
              bg=BG, fg=MUTED, font=("Segoe UI", 10)).pack(anchor="w", padx=20, pady=(0, 10))
 
     def card(title):
-        frame = ttk.Frame(root, style="Card.TFrame", padding=14)
+        frame = ttk.Frame(body, style="Card.TFrame", padding=12)
         frame.pack(fill="x", padx=20, pady=6)
         ttk.Label(frame, text=title, font=("Segoe UI", 11, "bold")).grid(row=0, column=0, columnspan=4, sticky="w", pady=(0, 6))
         return frame
@@ -214,7 +228,7 @@ def run_gui():
 
     logc = card("Log")
     logc.columnconfigure(0, weight=1)
-    log_box = tk.Text(logc, height=6, state="disabled", relief="flat", bg="#F4F6FA", fg=INK, font=("Consolas", 9))
+    log_box = tk.Text(logc, height=5, state="disabled", relief="flat", bg="#F4F6FA", fg=INK, font=("Consolas", 9))
     log_box.grid(row=1, column=0, columnspan=4, sticky="ew")
 
     def log(text):
@@ -229,10 +243,15 @@ def run_gui():
                 child.destroy()
             bars.clear()
             kind = "Single" if len(fractions) == 1 else "Multi"
+            two = len(fractions) > 8
+            per_col = (len(fractions) + 1) // 2 if two else len(fractions)
+            bars_frame.columnconfigure(1, weight=1)
+            bars_frame.columnconfigure(3, weight=1 if two else 0)
             for i in range(len(fractions)):
-                ttk.Label(bars_frame, text=f"Thread {i + 1}", width=9).grid(row=i, column=0, sticky="w", pady=1)
+                col, row = (i // per_col) * 2, i % per_col
+                ttk.Label(bars_frame, text=f"Thread {i + 1}", width=9).grid(row=row, column=col, sticky="w", pady=1)
                 bar = ttk.Progressbar(bars_frame, maximum=1.0, style=f"{kind}.Horizontal.TProgressbar")
-                bar.grid(row=i, column=1, sticky="ew", padx=6, pady=1)
+                bar.grid(row=row, column=col + 1, sticky="ew", padx=(4, 14), pady=1)
                 bars.append(bar)
         for bar, value in zip(bars, fractions):
             bar["value"] = value
